@@ -7,6 +7,7 @@
   const incomeInput = document.getElementById("person_income");
   const amountInput = document.getElementById("loan_amnt");
   const percentInput = document.getElementById("loan_percent_income");
+  const percentHint = document.getElementById("percentHint");
 
   const gaugeFill = document.getElementById("gaugeFill");
   const gaugeThreshold = document.getElementById("gaugeThreshold");
@@ -76,7 +77,13 @@
     const income = parseFloat(incomeInput.value);
     const amount = parseFloat(amountInput.value);
     if (income > 0 && amount >= 0) {
-      percentInput.value = Math.min(1, amount / income).toFixed(2);
+      const rawRatio = amount / income;
+      percentInput.value = Math.min(1, rawRatio).toFixed(2);
+      if (percentHint) {
+        percentHint.textContent = rawRatio > 1
+          ? "Loan exceeds annual income — ratio clamped to 1.00 (model upper bound)."
+          : "Calculated from income and loan amount — edit if you need to override it.";
+      }
     }
   }
   incomeInput.addEventListener("input", recalcPercent);
@@ -282,7 +289,11 @@
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     clearError();
-    setLoading(true);
+
+    if (!form.reportValidity()) {
+      showError("Please fill in all fields with valid values before assessing risk.");
+      return;
+    }
 
     const payload = {
       person_age: parseInt(document.getElementById("person_age").value, 10),
@@ -297,6 +308,13 @@
       cb_person_default_on_file: document.getElementById("cb_person_default_on_file").value,
       cb_person_cred_hist_length: parseInt(document.getElementById("cb_person_cred_hist_length").value, 10),
     };
+
+    if (payload.person_emp_length > payload.person_age) {
+      showError("Employment length cannot exceed applicant age.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
       const res = await fetch(`${API_BASE}/predict`, {

@@ -104,3 +104,28 @@ def test_cors_headers_present(client: TestClient):
     )
     assert res.status_code in (200, 204)
     assert "access-control-allow-origin" in res.headers
+
+
+def test_real_dataset_samples_accuracy(client: TestClient):
+    import pandas as pd
+    from sklearn.model_selection import train_test_split
+
+    df = pd.read_csv("credit_risk_dataset.csv").dropna().drop_duplicates()
+    df = df[(df["person_age"] >= 18) & (df["person_age"] <= 100)]
+    df = df[(df["person_emp_length"] <= df["person_age"]) & (df["person_emp_length"] <= 60)]
+    df = df[df["loan_amnt"] > 0]
+    X = df.drop("loan_status", axis=1)
+    y = df["loan_status"]
+    _, X_test, _, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+
+    # Verify API predictions match ground-truth labels on a balanced sample of 20 test applicants
+    sample_idx = list(y_test[y_test == 0].index[:10]) + list(y_test[y_test == 1].index[:10])
+    correct = 0
+    for idx in sample_idx:
+        payload = X_test.loc[idx].to_dict()
+        res = client.post("/predict", json=payload)
+        assert res.status_code == 200
+        body = res.json()
+        if body["default_prediction"] == int(y_test.loc[idx]):
+            correct += 1
+    assert correct >= 18
