@@ -125,6 +125,46 @@ body {
 .dot.down { background: var(--risk-red); }
 
 /* ============================================================
+   Preset bar
+   ============================================================ */
+.preset-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.preset-bar__label {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+.preset-bar__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.preset-btn {
+  background: var(--surface);
+  color: var(--ink-dim);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 5px 11px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.preset-btn:hover {
+  border-color: var(--brass-dim);
+  color: var(--brass);
+}
+
+/* ============================================================
    Ledger form
    ============================================================ */
 .ledger {
@@ -481,6 +521,151 @@ button#submitBtn.loading .btn-label { opacity: 0.85; }
 }
 
 /* ============================================================
+   SHAP attribution panel
+   ============================================================ */
+.shap-panel {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.shap-panel__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.shap-panel__header h2 {
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--brass);
+  margin: 0 0 4px;
+}
+
+.shap-panel__sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-dim);
+  line-height: 1.45;
+  max-width: 44ch;
+}
+
+.shap-legend {
+  display: flex;
+  gap: 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.shap-legend__item::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.shap-legend__item--neg::before { background: var(--risk-green); }
+.shap-legend__item--pos::before { background: var(--risk-red); }
+
+.shap-list {
+  display: grid;
+  gap: 10px;
+}
+
+.shap-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.3fr) 1.4fr 60px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.shap-row:last-child {
+  border-bottom: none;
+}
+
+.shap-row__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shap-row__name {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.shap-row__val {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.shap-track {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  height: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 2px;
+  position: relative;
+}
+
+.shap-track::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--line);
+}
+
+.shap-track__half {
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.shap-track__half--neg { justify-content: flex-end; }
+.shap-track__half--pos { justify-content: flex-start; }
+
+.shap-bar {
+  height: 100%;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shap-bar--neg {
+  background: var(--risk-green);
+  border-radius: 2px 0 0 2px;
+}
+
+.shap-bar--pos {
+  background: var(--risk-red);
+  border-radius: 0 2px 2px 0;
+}
+
+.shap-row__impact {
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: right;
+  color: var(--ink-dim);
+}
+
+.shap-row__impact.pos { color: var(--risk-red); }
+.shap-row__impact.neg { color: var(--risk-green); }
+
+/* ============================================================
    Footer
    ============================================================ */
 .foot {
@@ -516,5 +701,15 @@ button#submitBtn.loading .btn-label { opacity: 0.85; }
   .verdict__detail {
     justify-content: center;
     text-align: left;
+  }
+
+  .shap-row {
+    grid-template-columns: 1fr 56px;
+    gap: 6px 10px;
+  }
+
+  .shap-track {
+    grid-column: 1 / -1;
+    order: 3;
   }
 }

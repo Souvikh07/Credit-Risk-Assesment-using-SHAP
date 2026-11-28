@@ -18,17 +18,65 @@
   const factThreshold = document.getElementById("factThreshold");
   const factResult = document.getElementById("factResult");
 
+  const shapPanel = document.getElementById("shapPanel");
+  const shapSummary = document.getElementById("shapSummary");
+  const shapList = document.getElementById("shapList");
+
   const apiDot = document.getElementById("apiDot");
   const apiStatusText = document.getElementById("apiStatusText");
 
+  const apiMeta = document.querySelector('meta[name="api-base-url"]');
+  const API_BASE = ((window.API_BASE_URL ?? (apiMeta ? apiMeta.content : "")) || "").replace(/\/+$/, "");
   const GAUGE_CIRCUMFERENCE = 540.35; // 2 * PI * 86, matches CSS
+
+  const PRESETS = {
+    low: {
+      person_age: 30,
+      person_income: 600000,
+      person_home_ownership: "RENT",
+      person_emp_length: 5,
+      loan_intent: "PERSONAL",
+      loan_grade: "A",
+      loan_amnt: 100000,
+      loan_int_rate: 11.5,
+      loan_percent_income: 0.17,
+      cb_person_default_on_file: "N",
+      cb_person_cred_hist_length: 6,
+    },
+    high: {
+      person_age: 22,
+      person_income: 20000,
+      person_home_ownership: "RENT",
+      person_emp_length: 0.5,
+      loan_intent: "VENTURE",
+      loan_grade: "G",
+      loan_amnt: 15000,
+      loan_int_rate: 22.0,
+      loan_percent_income: 0.75,
+      cb_person_default_on_file: "Y",
+      cb_person_cred_hist_length: 2,
+    },
+  };
+
+  // ---------- Preset buttons ----------
+  document.querySelectorAll(".preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const preset = PRESETS[btn.dataset.preset];
+      if (!preset) return;
+      Object.entries(preset).forEach(([key, val]) => {
+        const el = document.getElementById(key);
+        if (el) el.value = String(val);
+      });
+      clearError();
+    });
+  });
 
   // ---------- Auto-calculate loan-to-income ratio ----------
   function recalcPercent() {
     const income = parseFloat(incomeInput.value);
     const amount = parseFloat(amountInput.value);
     if (income > 0 && amount >= 0) {
-      percentInput.value = (amount / income).toFixed(2);
+      percentInput.value = Math.min(1, amount / income).toFixed(2);
     }
   }
   incomeInput.addEventListener("input", recalcPercent);
@@ -36,7 +84,7 @@
   recalcPercent();
 
   // ---------- Service status check ----------
-  fetch("/openapi.json", { method: "GET" })
+  fetch(`${API_BASE}/health`, { method: "GET" })
     .then((res) => {
       if (res.ok) {
         apiDot.classList.add("ok");
@@ -69,6 +117,30 @@
     errorNote.textContent = "";
   }
 
+  function formatApiError(detail, status) {
+    if (Array.isArray(detail)) {
+      return detail
+        .map((err) => {
+          const field = Array.isArray(err.loc) ? err.loc[err.loc.length - 1] : "field";
+          return `${field}: ${err.msg}`;
+        })
+        .join("; ");
+    }
+    if (typeof detail === "string") return detail;
+    return `HTTP ${status}`;
+  }
+
+  function formatFeatureValue(feature, value) {
+    if (feature === "person_income" || feature === "loan_amnt") {
+      return `₹${Number(value).toLocaleString("en-IN")}`;
+    }
+    if (feature === "loan_int_rate") return `${value}%`;
+    if (feature === "person_age" || feature === "person_emp_length" || feature === "cb_person_cred_hist_length") {
+      return `${value} yrs`;
+    }
+    return String(value);
+  }
+
   function animateNumber(el, from, to, duration) {
     const start = performance.now();
     function tick(now) {
@@ -80,6 +152,89 @@
       else el.textContent = to.toFixed(1);
     }
     requestAnimationFrame(tick);
+  }
+
+  function renderShap(explanations) {
+    if (!Array.isArray(explanations) || explanations.length === 0) {
+      shapPanel.hidden = true;
+      return;
+    }
+
+    shapPanel.hidden = false;
+    shapList.innerHTML = "";
+
+    const maxAbs = Math.max(
+      0.01,
+      ...explanations.map((item) => Math.abs(item.shap_value))
+    );
+
+    const topRisk = explanations.filter((item) => item.shap_value > 0).slice(0, 2);
+    const topSafe = explanations.filter((item) => item.shap_value < 0).slice(0, 2);
+    const parts = [];
+    if (topRisk.length) {
+      parts.push(`Risk raised most by ${topRisk.map((i) => i.label.toLowerCase()).join(" & ")}`);
+    }
+    if (topSafe.length) {
+      parts.push(`mitigated by ${topSafe.map((i) => i.label.toLowerCase()).join(" & ")}`);
+    }
+    shapSummary.textContent = parts.length
+      ? `${parts.join("; ")}.`
+      : "TreeSHAP log-odds contributions averaged across cross-validation folds.";
+
+    explanations.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "shap-row";
+
+      const meta = document.createElement("div");
+      meta.className = "shap-row__meta";
+
+      const name = document.createElement("span");
+      name.className = "shap-row__name";
+      name.textContent = item.label;
+
+      const val = document.createElement("span");
+      val.className = "shap-row__val";
+      val.textContent = formatFeatureValue(item.feature, item.value);
+
+      meta.appendChild(name);
+      meta.appendChild(val);
+
+      const track = document.createElement("div");
+      track.className = "shap-track";
+
+      const negHalf = document.createElement("div");
+      negHalf.className = "shap-track__half shap-track__half--neg";
+
+      const posHalf = document.createElement("div");
+      posHalf.className = "shap-track__half shap-track__half--pos";
+
+      const bar = document.createElement("div");
+      const widthPct = Math.min(100, (Math.abs(item.shap_value) / maxAbs) * 100);
+      bar.style.width = `${widthPct.toFixed(1)}%`;
+
+      if (item.shap_value >= 0) {
+        bar.className = "shap-bar shap-bar--pos";
+        posHalf.appendChild(bar);
+      } else {
+        bar.className = "shap-bar shap-bar--neg";
+        negHalf.appendChild(bar);
+      }
+
+      track.appendChild(negHalf);
+      track.appendChild(posHalf);
+
+      const impact = document.createElement("span");
+      impact.className = `shap-row__impact ${
+        item.shap_value > 0 ? "pos" : item.shap_value < 0 ? "neg" : ""
+      }`;
+      const sign = item.shap_value > 0 ? "+" : "";
+      impact.textContent = `${sign}${item.shap_value.toFixed(2)}`;
+
+      row.appendChild(meta);
+      row.appendChild(track);
+      row.appendChild(impact);
+      shapList.appendChild(row);
+    });
   }
 
   function renderVerdict(data) {
@@ -118,6 +273,9 @@
     factProb.textContent = `${probabilityPct.toFixed(1)}%`;
     factThreshold.textContent = `${thresholdPct.toFixed(1)}%`;
     factResult.textContent = data.Result;
+
+    // SHAP drivers
+    renderShap(data.shap_explanations);
   }
 
   // ---------- Submit ----------
@@ -141,7 +299,7 @@
     };
 
     try {
-      const res = await fetch("/predict", {
+      const res = await fetch(`${API_BASE}/predict`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -149,14 +307,16 @@
 
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        const detail = body && body.detail ? JSON.stringify(body.detail) : `HTTP ${res.status}`;
+        const detail = body && body.detail
+          ? formatApiError(body.detail, res.status)
+          : `HTTP ${res.status}`;
         throw new Error(detail);
       }
 
       const data = await res.json();
       renderVerdict(data);
     } catch (err) {
-      showError(`Could not reach the ledger. ${err.message || "Check the service is running."}`);
+      showError(`Could not process file. ${err.message || "Check the service is running."}`);
     } finally {
       setLoading(false);
     }
